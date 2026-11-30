@@ -174,6 +174,30 @@ export class EmulatedEstate {
   }
 }
 
+/** An isolated host-owned set of estates. Reset discards all its Compute sessions. */
+export class ViyaComputeScope {
+  private readonly estates = new Map<string, EmulatedEstate>()
+
+  /** Reset session and job visibility; running host work is not cancelled. */
+  reset(): void {
+    this.estates.clear()
+  }
+
+  /** @internal */
+  estateFor(key: string, seed: number): EmulatedEstate {
+    let estate = this.estates.get(key)
+    if (!estate) {
+      estate = new EmulatedEstate(seed)
+      this.estates.set(key, estate)
+    }
+    return estate
+  }
+}
+
+/** Create a host-owned scope, independent of the default shared estate registry. */
+export const createViyaComputeScope = (): ViyaComputeScope =>
+  new ViyaComputeScope()
+
 /** One estate per address, for the life of the process. */
 const estates = new Map<string, EmulatedEstate>()
 

@@ -8,12 +8,10 @@
  * tomorrow.
  *
  * The seed is therefore what the estate's *generated data* draws from, and the
- * identity of an estate is the address clients already use to reach it,
- * normalised so that one estate spelled two ways is one string. There is no
- * override: an address that differs is a different estate with different data,
- * by design. Anything that reads this data - a fixture, a screenshot, a test -
- * has to work whatever the address is, because the address is all the identity
- * there is.
+ * identity of generated data is the address clients already use to reach it,
+ * normalised so that one estate spelled two ways is one string. An address
+ * that differs has different generated data, by design. A host may opt into a
+ * separate Compute session scope without changing the generated data.
  *
  * The seed is a 32-bit digest of that address, which is wide enough to vary the
  * generated numbers and narrow enough that two distinct addresses collide on it
@@ -29,6 +27,9 @@
 
 /** The seed every emulated estate falls back to. */
 export const DEFAULT_SEED = 'emulated'
+
+import type { Subject } from '../identity/types.js'
+import type { ViyaComputeScope } from './sessions.js'
 
 /**
  * What a host does when the emulated estate is asked to run a program.
@@ -48,6 +49,10 @@ export interface ViyaExecutor {
     name?: string
     /** The session the job belongs to. */
     sessionId: string
+    /** Trusted host-resolved caller for this submission, absent for anonymous requests. */
+    subject?: Subject
+    /** Request credential, if supplied by the trusted host; never a body field. */
+    token?: string
   }): Promise<ViyaRun>
 }
 
@@ -74,6 +79,15 @@ export interface ViyaSeedSettings {
   serverUrl?: string
   /** Runs a submitted program, when the host has an engine. */
   execute?: ViyaExecutor['execute']
+  /** Host-owned Compute session scope; omitted shares the historical address registry. */
+  computeScope?: ViyaComputeScope
+  /**
+   * Trusted per-request observer, called synchronously after execution starts.
+   * The promise resolves after the job's result or failure is recorded. Observer
+   * throws and rejections are ignored and cannot revoke an accepted submission.
+   * The host must keep its event alive before dispatch.
+   */
+  onJob?: (done: Promise<void>) => unknown
   /**
    * Trusted host capability for folder member discovery only. Set to false
    * when the caller lacks permission to read job-definition files. Reserved

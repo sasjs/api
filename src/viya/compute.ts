@@ -207,6 +207,9 @@ const jobBody = (job: EmulatedJob) => {
   }
 }
 
+const VARIABLES_REFUSAL =
+  'Compute job variables must be a map of strings, numbers, booleans or null.'
+
 /** The browser mock has an anonymous principal distinct from every named user. */
 const ownerOf = (subject: Subject | undefined): SessionOwner => {
   if (subject === undefined) return { kind: 'anonymous' }
@@ -419,7 +422,7 @@ export const COMPUTE_HANDLERS: Record<
     const body = input as {
       code?: unknown
       name?: string
-      variables?: Record<string, string | number>
+      variables?: unknown
     }
     const code = body.code
     if (
@@ -433,26 +436,34 @@ export const COMPUTE_HANDLERS: Record<
       )
     if (body.name !== undefined && typeof body.name !== 'string')
       throw new ApiError(400, 'Compute job name must be a string.')
-    const variables: unknown = body.variables
+    const sent: unknown = body.variables
     if (
-      variables !== undefined &&
-      (!variables ||
-        typeof variables !== 'object' ||
-        Array.isArray(variables) ||
-        (Object.getPrototypeOf(variables) !== Object.prototype &&
-          Object.getPrototypeOf(variables) !== null) ||
-        Object.values(variables).some(
-          // Adapter 6.2.1 sends finite numbers (`_DEBUG`, `_webin_file_count`,
-          // chunk counts) alongside strings.
-          (value) =>
-            typeof value !== 'string' &&
-            !(typeof value === 'number' && Number.isFinite(value))
-        ))
+      sent !== undefined &&
+      (!sent ||
+        typeof sent !== 'object' ||
+        Array.isArray(sent) ||
+        (Object.getPrototypeOf(sent) !== Object.prototype &&
+          Object.getPrototypeOf(sent) !== null))
     )
-      throw new ApiError(
-        400,
-        'Compute job variables must map to strings or finite numbers.'
-      )
+      throw new ApiError(400, VARIABLES_REFUSAL)
+    // A job's variables become macro variables, which are text, so the executor
+    // is handed strings whatever JSON scalar the client used. The adapter sends
+    // `_DEBUG`, `_webin_file_count` and table chunk counts as numbers, and the
+    // estate answered 201 for them in the capture. null is an unset variable.
+    let variables: Record<string, string> | undefined
+    if (sent !== undefined) {
+      variables = Object.create(null) as Record<string, string>
+      for (const [key, value] of Object.entries(sent)) {
+        if (typeof value === 'string') variables[key] = value
+        else if (value === null) variables[key] = ''
+        else if (
+          typeof value === 'boolean' ||
+          (typeof value === 'number' && Number.isFinite(value))
+        )
+          variables[key] = String(value)
+        else throw new ApiError(400, VARIABLES_REFUSAL)
+      }
+    }
     const program = (code ?? '') as string | string[]
     const job = estateOf(services).submit(session, { ...body, code: program })
     const execute = services.viya?.execute
@@ -479,7 +490,7 @@ export const COMPUTE_HANDLERS: Record<
     try {
       run = execute({
         program,
-        variables: body.variables,
+        variables,
         name: body.name,
         sessionId: session.id,
         ...(request.subject === undefined

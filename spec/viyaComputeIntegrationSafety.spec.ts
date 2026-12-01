@@ -49,8 +49,16 @@ it.each([
   }
 )
 
+// Viya hands a job its variables as macro variables, which are text. The
+// adapter still puts JSON numbers on the wire for Compute (the estate capture
+// records `_DEBUG` as a number, answered 201), so scalars are accepted and the
+// executor is given strings.
 it.each([
-  ['debug flag', { _program: '/app/services/a', _DEBUG: 131 }],
+  [
+    'debug flag',
+    { _program: '/app/services/a', _DEBUG: 131 },
+    { _program: '/app/services/a', _DEBUG: '131' }
+  ],
   [
     'uploaded table count',
     {
@@ -58,30 +66,63 @@ it.each([
       _webin_file_count: 1,
       _webin_fileuri1: '/files/files/x',
       _webin_name1: 'input'
+    },
+    {
+      _program: '/app/services/a',
+      _webin_file_count: '1',
+      _webin_fileuri1: '/files/files/x',
+      _webin_name1: 'input'
     }
   ],
   [
     'chunked table count',
-    { sasjs1data0: 2, sasjs1data1: 'a,', sasjs1data2: 'b' }
-  ]
-])(
-  'accepts the numeric variables adapter 6.2.1 sends for a %s',
-  async (_label, variables) => {
-    const execute = jest.fn(async () => ({ log: '' }))
-    const { services, path } = await setup({ execute })
-    const response = await dispatchViya(services, 'POST', path, {
-      subject,
-      body: { code: [''], variables }
-    })
-    expect(response.status).toBe(201)
-    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ variables }))
-  }
-)
+    { sasjs1data0: 2, sasjs1data1: 'a,', sasjs1data2: 'b' },
+    { sasjs1data0: '2', sasjs1data1: 'a,', sasjs1data2: 'b' }
+  ],
+  ['decimal', { x: 1.5 }, { x: '1.5' }],
+  ['boolean flag', { on: true, off: false }, { on: 'true', off: 'false' }],
+  ['unset variable', { x: null }, { x: '' }],
+  ['empty string', { x: '' }, { x: '' }]
+])('hands the executor text for a %s', async (_label, variables, expected) => {
+  const execute = jest.fn(async (_request: unknown) => ({ log: '' }))
+  const { services, path } = await setup({ execute })
+  const sent = JSON.parse(JSON.stringify(variables))
+  const response = await dispatchViya(services, 'POST', path, {
+    subject,
+    body: { code: [''], variables: sent }
+  })
+  expect(response.status).toBe(201)
+  const received = (
+    execute.mock.calls[0][0] as { variables: Record<string, unknown> }
+  ).variables
+  expect(received).toEqual(expected)
+  // the caller's own object is left as it was sent
+  expect(sent).toEqual(variables)
+})
+
+it('keeps a variable named __proto__ as an ordinary text value', async () => {
+  const execute = jest.fn(async (_request: unknown) => ({ log: '' }))
+  const { services, path } = await setup({ execute })
+  const response = await dispatchViya(services, 'POST', path, {
+    subject,
+    body: { variables: JSON.parse('{"__proto__": 1, "x": "y"}') }
+  })
+  expect(response.status).toBe(201)
+  const received = (
+    execute.mock.calls[0][0] as { variables: Record<string, unknown> }
+  ).variables
+  expect(Object.keys(received).sort()).toEqual(['__proto__', 'x'])
+  expect(Object.getOwnPropertyDescriptor(received, '__proto__')?.value).toBe(
+    '1'
+  )
+  expect(({} as Record<string, unknown>).x).toBeUndefined()
+})
 
 it.each([
   ['NaN', Number.NaN],
   ['Infinity', Number.POSITIVE_INFINITY],
-  ['boolean', true]
+  ['array', ['a']],
+  ['nested object', { a: 1 }]
 ])(
   'rejects a %s variable value before invoking the executor',
   async (_label, value) => {

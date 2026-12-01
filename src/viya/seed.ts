@@ -25,11 +25,11 @@
  * estate shares one seed. That is the only honest default.
  */
 
-/** The seed every emulated estate falls back to. */
-export const DEFAULT_SEED = 'emulated'
-
 import type { Subject } from '../identity/types.js'
 import type { ViyaComputeScope } from './sessions.js'
+
+/** The seed every emulated estate falls back to. */
+export const DEFAULT_SEED = 'emulated'
 
 /**
  * What a host does when the emulated estate is asked to run a program.
@@ -44,11 +44,12 @@ export interface ViyaExecutor {
     /** The program: a string, or the lines the client sent. */
     program: string | string[]
     /**
-     * The session variables the client attached to the job. Values are strings
-     * or finite numbers (adapter 6.2.1 sends `_DEBUG`, `_webin_file_count` and
-     * chunk counts as numbers); hosts must not assume strings.
+     * The session variables the client attached to the job, as text. A job's
+     * variables become macro variables, so a JSON number or boolean the client
+     * sent arrives as its string form (`131`, `true`) and null as an empty
+     * string. The map has no prototype.
      */
-    variables?: Record<string, string | number>
+    variables?: Record<string, string>
     /** The job's name, which the adapter sets to the service path. */
     name?: string
     /** The session the job belongs to. */

@@ -29,7 +29,6 @@ it.each([
   ['numeric name', { name: 42 }],
   ['null variables', { variables: null }],
   ['array variables', { variables: [] }],
-  ['numeric variable', { variables: { x: 1 } }],
   ['nested variable', { variables: { x: {} } }]
 ])(
   'rejects %s before allocating a job or invoking the executor',
@@ -47,6 +46,53 @@ it.each([
       body: {}
     })
     expect((valid.body as { id: string }).id).toMatch(/-job0000$/)
+  }
+)
+
+it.each([
+  ['debug flag', { _program: '/app/services/a', _DEBUG: 131 }],
+  [
+    'uploaded table count',
+    {
+      _program: '/app/services/a',
+      _webin_file_count: 1,
+      _webin_fileuri1: '/files/files/x',
+      _webin_name1: 'input'
+    }
+  ],
+  [
+    'chunked table count',
+    { sasjs1data0: 2, sasjs1data1: 'a,', sasjs1data2: 'b' }
+  ]
+])(
+  'accepts the numeric variables adapter 6.2.1 sends for a %s',
+  async (_label, variables) => {
+    const execute = jest.fn(async () => ({ log: '' }))
+    const { services, path } = await setup({ execute })
+    const response = await dispatchViya(services, 'POST', path, {
+      subject,
+      body: { code: [''], variables }
+    })
+    expect(response.status).toBe(201)
+    expect(execute).toHaveBeenCalledWith(expect.objectContaining({ variables }))
+  }
+)
+
+it.each([
+  ['NaN', Number.NaN],
+  ['Infinity', Number.POSITIVE_INFINITY],
+  ['boolean', true]
+])(
+  'rejects a %s variable value before invoking the executor',
+  async (_label, value) => {
+    const execute = jest.fn(async () => ({ log: '' }))
+    const { services, path } = await setup({ execute })
+    const response = await dispatchViya(services, 'POST', path, {
+      subject,
+      body: { variables: { x: value } }
+    })
+    expect(response.status).toBe(400)
+    expect(execute).not.toHaveBeenCalled()
   }
 )
 

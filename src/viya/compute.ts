@@ -419,7 +419,7 @@ export const COMPUTE_HANDLERS: Record<
     const body = input as {
       code?: unknown
       name?: string
-      variables?: Record<string, string>
+      variables?: Record<string, string | number>
     }
     const code = body.code
     if (
@@ -441,9 +441,18 @@ export const COMPUTE_HANDLERS: Record<
         Array.isArray(variables) ||
         (Object.getPrototypeOf(variables) !== Object.prototype &&
           Object.getPrototypeOf(variables) !== null) ||
-        Object.values(variables).some((value) => typeof value !== 'string'))
+        Object.values(variables).some(
+          // Adapter 6.2.1 sends finite numbers (`_DEBUG`, `_webin_file_count`,
+          // chunk counts) alongside strings.
+          (value) =>
+            typeof value !== 'string' &&
+            !(typeof value === 'number' && Number.isFinite(value))
+        ))
     )
-      throw new ApiError(400, 'Compute job variables must be a string map.')
+      throw new ApiError(
+        400,
+        'Compute job variables must map to strings or finite numbers.'
+      )
     const program = (code ?? '') as string | string[]
     const job = estateOf(services).submit(session, { ...body, code: program })
     const execute = services.viya?.execute

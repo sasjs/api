@@ -43,8 +43,12 @@ export interface ViyaExecutor {
   execute(request: {
     /** The program: a string, or the lines the client sent. */
     program: string | string[]
-    /** The session variables the client attached to the job. */
-    variables?: Record<string, string>
+    /**
+     * The session variables the client attached to the job. Values are strings
+     * or finite numbers (adapter 6.2.1 sends `_DEBUG`, `_webin_file_count` and
+     * chunk counts as numbers); hosts must not assume strings.
+     */
+    variables?: Record<string, string | number>
     /** The job's name, which the adapter sets to the service path. */
     name?: string
     /** The session the job belongs to. */

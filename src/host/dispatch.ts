@@ -201,10 +201,10 @@ export interface Services {
   /**
    * The emulated Viya estate this host mounts, when it mounts one.
    *
-   * Absent, the emulated answers fall back to one shared seed. The normalised
-   * `serverUrl` is the whole identity: one address is one estate, a different
-   * address - a moved port, a second hostname - is a different estate with its own
-   * data, and there is no setting that makes two addresses one.
+   * Absent, emulated answers fall back to one shared seed. By default the
+   * normalised `serverUrl` keys the process-wide Compute session registry; a
+   * host may opt into a separate registry with `viya.computeScope`. The address
+   * remains the input to generated data in either case.
    */
   viya?: ViyaSeedSettings
   /**

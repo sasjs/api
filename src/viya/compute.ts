@@ -67,8 +67,13 @@ const linksFor = (
   }
 ]
 
-const estateOf = (services: Services) =>
-  estateFor(estateKeyOf(services.viya), seedOf(services.viya))
+const estateOf = (services: Services) => {
+  const key = estateKeyOf(services.viya)
+  const seed = seedOf(services.viya)
+  return (
+    services.viya?.computeScope?.estateFor(key, seed) ?? estateFor(key, seed)
+  )
+}
 
 /**
  * Read only the simple equality filter used by the adapter. Single-quoted
@@ -201,6 +206,9 @@ const jobBody = (job: EmulatedJob) => {
     ])
   }
 }
+
+const VARIABLES_REFUSAL =
+  'Compute job variables must be a map of strings, numbers, booleans or null.'
 
 /** The browser mock has an anonymous principal distinct from every named user. */
 const ownerOf = (subject: Subject | undefined): SessionOwner => {
@@ -414,7 +422,7 @@ export const COMPUTE_HANDLERS: Record<
     const body = input as {
       code?: unknown
       name?: string
-      variables?: Record<string, string>
+      variables?: unknown
     }
     const code = body.code
     if (
@@ -426,6 +434,36 @@ export const COMPUTE_HANDLERS: Record<
         400,
         'Compute job code must be a string or an array of strings.'
       )
+    if (body.name !== undefined && typeof body.name !== 'string')
+      throw new ApiError(400, 'Compute job name must be a string.')
+    const sent: unknown = body.variables
+    if (
+      sent !== undefined &&
+      (!sent ||
+        typeof sent !== 'object' ||
+        Array.isArray(sent) ||
+        (Object.getPrototypeOf(sent) !== Object.prototype &&
+          Object.getPrototypeOf(sent) !== null))
+    )
+      throw new ApiError(400, VARIABLES_REFUSAL)
+    // A job's variables become macro variables, which are text, so the executor
+    // is handed strings whatever JSON scalar the client used. The adapter sends
+    // `_DEBUG`, `_webin_file_count` and table chunk counts as numbers, and the
+    // estate answered 201 for them in the capture. null is an unset variable.
+    let variables: Record<string, string> | undefined
+    if (sent !== undefined) {
+      variables = Object.create(null) as Record<string, string>
+      for (const [key, value] of Object.entries(sent)) {
+        if (typeof value === 'string') variables[key] = value
+        else if (value === null) variables[key] = ''
+        else if (
+          typeof value === 'boolean' ||
+          (typeof value === 'number' && Number.isFinite(value))
+        )
+          variables[key] = String(value)
+        else throw new ApiError(400, VARIABLES_REFUSAL)
+      }
+    }
     const program = (code ?? '') as string | string[]
     const job = estateOf(services).submit(session, { ...body, code: program })
     const execute = services.viya?.execute
@@ -447,12 +485,23 @@ export const COMPUTE_HANDLERS: Record<
     // not advertise them - the run writes the log when it has one
     job.log = []
 
-    void execute({
-      program,
-      variables: body.variables,
-      name: body.name,
-      sessionId: session.id
-    })
+    const token = request.token
+    let run: ReturnType<typeof execute>
+    try {
+      run = execute({
+        program,
+        variables,
+        name: body.name,
+        sessionId: session.id,
+        ...(request.subject === undefined
+          ? {}
+          : { subject: { ...request.subject } }),
+        ...(token === undefined ? {} : { token })
+      })
+    } catch (error) {
+      run = Promise.reject(error)
+    }
+    const done = Promise.resolve(run)
       .then((ran) => {
         job.log = ran.log.split('\n')
         job.state = ran.state ?? 'completed'
@@ -463,13 +512,29 @@ export const COMPUTE_HANDLERS: Record<
         job.completedTimeStamp = new Date().toISOString()
       })
       .catch((error: unknown) => {
-        // a run that threw is a failed job with the reason in its log, because a
-        // client reads the failure from the state and the log together
+        // Credentialed executor errors may contain transformed secrets; do not
+        // attempt substring redaction. Preserve legacy diagnostics without a token.
         job.state = 'failed'
-        job.log = [`ERROR: ${(error as Error).message}`]
+        let message = 'Compute execution failed.'
+        if (token === undefined) {
+          try {
+            message = `${(error as Error)?.message}`
+          } catch {
+            // A thrown value may have a throwing getter or coercion.
+          }
+        }
+        job.log = [`ERROR: ${message}`]
         job.completedTimeStamp = new Date().toISOString()
       })
 
+    try {
+      const observerResult = services.viya?.onJob?.(done)
+      void Promise.resolve(observerResult).catch(() => {
+        // An observer rejection cannot affect the submitted job.
+      })
+    } catch {
+      // An observer cannot revoke a submission that has already started.
+    }
     return { status: 201, body: jobBody(job) }
   },
 

@@ -84,6 +84,9 @@ export {
   emulatedHeaders
 } from './viya/version.js'
 export { dispatchViya, findViyaOperation } from './viya/dispatch.js'
+export { createViyaComputeScope } from './viya/sessions.js'
+export type { ViyaComputeScope } from './viya/sessions.js'
+export type { ViyaExecutor, ViyaRun, ViyaSeedSettings } from './viya/seed.js'
 export type { ViyaMatch, ViyaResponse } from './viya/dispatch.js'
 export { VIYA_OVERLAY } from './viya/overlay.js'
 export type { ViyaOverlayEntry } from './viya/overlay.js'

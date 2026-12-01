@@ -79,6 +79,13 @@ it.each([
     { sasjs1data0: 2, sasjs1data1: 'a,', sasjs1data2: 'b' },
     { sasjs1data0: '2', sasjs1data1: 'a,', sasjs1data2: 'b' }
   ],
+  // `_DEBUG` is not only a number: Viya takes a keyword or a comma-separated
+  // list of them, so the text is delivered exactly as it was sent
+  [
+    'keyword debug list',
+    { _DEBUG: 'log,results', _debug: ' Log ' },
+    { _DEBUG: 'log,results', _debug: ' Log ' }
+  ],
   ['decimal', { x: 1.5 }, { x: '1.5' }],
   ['boolean flag', { on: true, off: false }, { on: 'true', off: 'false' }],
   ['unset variable', { x: null }, { x: '' }],

@@ -1,16 +1,16 @@
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
-  // The base config resolves modules the node16 way, which is what the three
-  // builds need and what the typecheck runs. The test transform cannot: jest
-  // loads suites in a CommonJS vm, and several specs reach for modules with a
-  // dynamic `import()` (to re-read a table after mutating it), which only
-  // survives when ts-jest transforms with type information. A node16 module
-  // kind leaves that `import()` as an ESM call the vm cannot make, and
-  // isolatedModules - ts-jest's suggestion for its hybrid mode - turns the
-  // transform single-file and fails those ten specs. So the transform gets the
-  // CJS pair, which TypeScript 6 offers only as node10, silenced here and here
-  // only; see tsconfig.spec.json.
+  // The base config resolves modules the node16 way, which the builds and the
+  // typecheck need; the test transform cannot use it. jest loads suites in a
+  // CommonJS vm, and the specs reach for modules with a dynamic `import()` to
+  // re-read a table after mutating it. That call only reaches CommonJS when
+  // ts-jest transforms with type information: under a node16 module kind it
+  // stays an ESM call the vm cannot make, and isolatedModules - which ts-jest
+  // asks for in that hybrid mode - compiles one file at a time and cannot
+  // follow it. The transform therefore compiles the CommonJS pair, which
+  // TypeScript 6 spells node10; tsconfig.spec.json carries that and the
+  // deprecation waiver it needs.
   transform: {
     '^.+\\.tsx?$': ['ts-jest', { tsconfig: 'tsconfig.spec.json' }]
   },

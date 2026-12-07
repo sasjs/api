@@ -1,8 +1,11 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "module": "commonjs",
+    // No module override: the base sets node16, whose emit format follows the
+    // root package.json. That file has no "type" field, so this build writes
+    // CommonJS into build/cjs while the source keeps its .js specifiers.
     "outDir": "build/cjs",
+    "rootDir": "src",
     "declaration": false,
     "types": []
   },

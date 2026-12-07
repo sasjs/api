@@ -7,8 +7,8 @@
  * because there is no SAS engine to reach for in a browser and no reason to reach
  * for one here.
  *
- * The emulated estate has one context. Its list, detail and session creation
- * share its fixed identity; a filter cannot rename it.
+ * The emulated estate has two contexts. List, detail and session creation
+ * share their fixed identities; a filter cannot rename them.
  */
 import type { ApiResponse, Services } from '../host/dispatch.js'
 import type { Subject } from '../identity/types.js'
@@ -18,11 +18,19 @@ import { estateFor, type EmulatedJob, type SessionOwner } from './sessions.js'
 import { idFor, callerId, EMULATED_NOW } from './ids.js'
 import { SESSION_VARIABLE_REFUSAL } from './overlay.js'
 
-/** The one mock context, selected explicitly by clients. */
+/** The original mock context, selected explicitly by clients. */
 export const DEFAULT_CONTEXT_NAME = 'SASjs Mock context'
 
-/** The fixed id of the one emulated context. */
+/** The fixed id of the original emulated context. */
 export const EMULATED_CONTEXT_ID = idFor('emulated-context', 'context')
+
+const contexts = [
+  { name: DEFAULT_CONTEXT_NAME, id: EMULATED_CONTEXT_ID },
+  {
+    name: 'sasjs cli compute context',
+    id: idFor('emulated-cli-context', 'context')
+  }
+]
 
 /**
  * The links a client follows, by rel.
@@ -98,13 +106,13 @@ export const contextNameFrom = (filter: unknown): string => {
   return match[1] ?? match[2]
 }
 
-const contextBody = (name: string, caller: string) => ({
-  id: EMULATED_CONTEXT_ID,
-  name,
+const contextBody = (context: (typeof contexts)[number], caller: string) => ({
+  id: context.id,
+  name: context.name,
   createdBy: caller,
   version: 2,
   links: linksFor(
-    `/compute/contexts/${EMULATED_CONTEXT_ID}`,
+    `/compute/contexts/${context.id}`,
     'application/vnd.sas.compute.context'
   )
 })
@@ -119,14 +127,17 @@ const contextBody = (name: string, caller: string) => ({
  * and `reuseServerProcesses` is `false` for the same reason, which is what leaves
  * a client's batch-id list empty rather than inventing an account to run as.
  */
-const contextDetailsBody = (caller: string) => ({
-  ...contextBody(DEFAULT_CONTEXT_NAME, caller),
+const contextDetailsBody = (
+  context: (typeof contexts)[number],
+  caller: string
+) => ({
+  ...contextBody(context, caller),
   description: 'The compute context an emulated estate answers for',
   creationTimeStamp: EMULATED_NOW,
   modifiedTimeStamp: EMULATED_NOW,
   modifiedBy: caller,
   launchType: 'service',
-  launchContext: { contextId: EMULATED_CONTEXT_ID },
+  launchContext: { contextId: context.id },
   environment: { autoExecLines: [] },
   attributes: {
     reuseServerProcesses: 'false',
@@ -303,10 +314,11 @@ export const COMPUTE_HANDLERS: Record<
       )
     const start = Number(startValue)
     const limit = Number(limitValue)
-    const matches =
-      contextNameFrom(request.query?.filter) === DEFAULT_CONTEXT_NAME
-        ? [contextBody(DEFAULT_CONTEXT_NAME, callerId(request.subject))]
-        : []
+    const filter = request.query?.filter
+    const name = filter === undefined ? undefined : contextNameFrom(filter)
+    const matches = contexts
+      .filter((context) => name === undefined || context.name === name)
+      .map((context) => contextBody(context, callerId(request.subject)))
 
     return {
       status: 200,
@@ -328,16 +340,17 @@ export const COMPUTE_HANDLERS: Record<
   },
 
   'GET /compute/contexts/{}': async ({ request, params }) => {
-    // the estate has one context and its id does not move, so an id it is not is
-    // an id no context here ever had - the same refusal the drive makes for an
-    // unknown folder rather than a body about some other context
-    if (params.id !== EMULATED_CONTEXT_ID)
+    const context = contexts.find((item) => item.id === params.id)
+    if (!context)
       throw new ApiError(
         404,
         `No compute context matches the id ${params.id}. The emulated estate answers one context, and this is not its id.`
       )
 
-    return { status: 200, body: contextDetailsBody(callerId(request.subject)) }
+    return {
+      status: 200,
+      body: contextDetailsBody(context, callerId(request.subject))
+    }
   },
 
   'POST /compute/contexts/{}/sessions': async ({
@@ -345,7 +358,7 @@ export const COMPUTE_HANDLERS: Record<
     params,
     request
   }) => {
-    if (params.id !== EMULATED_CONTEXT_ID)
+    if (!contexts.some((context) => context.id === params.id))
       throw new ApiError(404, `Context with ID '${params.id}' was not found.`)
 
     const body = (request.body ?? {}) as {

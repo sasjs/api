@@ -126,40 +126,43 @@ describe('the compute context', () => {
     )
   })
 
-  it.each([`eq(name,"SASjs Mock context")`, "eq(name,'SASjs Mock context')"])(
-    'returns the same context for a matching filter %s',
-    async (filter) => {
-      const target = services()
-      const list = await dispatchViya(target, 'GET', '/compute/contexts', {
-        query: { filter }
-      })
-      const body = list.body as {
-        count: number
-        items: Array<{ id: string; name: string }>
-      }
-      expect(body.count).toBe(1)
-      expect(body.items).toHaveLength(1)
-      const detail = await dispatchViya(
-        target,
-        'GET',
-        `/compute/contexts/${body.items[0].id}`
-      )
-      expect(detail.body).toEqual(
-        expect.objectContaining({
-          id: body.items[0].id,
-          name: body.items[0].name
-        })
-      )
-      const session = await dispatchViya(
-        target,
-        'POST',
-        `/compute/contexts/${body.items[0].id}/sessions`
-      )
-      expect(session.status).toBe(201)
+  it.each([
+    `eq(name,"SASjs Mock context")`,
+    "eq(name,'SASjs Mock context')",
+    `eq(name,"sasjs cli compute context")`,
+    "eq(name,'sasjs cli compute context')"
+  ])('returns the same context for a matching filter %s', async (filter) => {
+    const target = services()
+    const list = await dispatchViya(target, 'GET', '/compute/contexts', {
+      query: { filter }
+    })
+    const body = list.body as {
+      count: number
+      items: Array<{ id: string; name: string }>
     }
-  )
+    expect(body.count).toBe(1)
+    expect(body.items).toHaveLength(1)
+    expect(filter).toContain(body.items[0].name)
+    const detail = await dispatchViya(
+      target,
+      'GET',
+      `/compute/contexts/${body.items[0].id}`
+    )
+    expect(detail.body).toEqual(
+      expect.objectContaining({
+        id: body.items[0].id,
+        name: body.items[0].name
+      })
+    )
+    const session = await dispatchViya(
+      target,
+      'POST',
+      `/compute/contexts/${body.items[0].id}/sessions`
+    )
+    expect(session.status).toBe(201)
+  })
 
-  it('lists the mock default and returns the same id and name in its detail', async () => {
+  it('lists the original and CLI contexts with stable distinct identities and consistent details', async () => {
     const target = services()
     const answer = await dispatchViya(target, 'GET', '/compute/contexts', {
       query: { limit: '10000' }
@@ -170,27 +173,39 @@ describe('the compute context', () => {
     }
 
     expect(answer.status).toBe(200)
-    expect(body.count).toBe(1)
-    expect(body.items).toHaveLength(1)
+    expect(body.count).toBe(2)
+    expect(body.items).toHaveLength(2)
     expect(body.items[0]).toEqual(
       expect.objectContaining({
-        id: EMULATED_CONTEXT_ID,
+        id: '4d31eb83-6f67-4501-aa9f-5a7b797b2399',
         name: 'SASjs Mock context'
       })
     )
 
-    const detail = await dispatchViya(
-      target,
-      'GET',
-      `/compute/contexts/${body.items[0].id}`
-    )
-    expect(detail.status).toBe(200)
-    expect(detail.body).toEqual(
-      expect.objectContaining({
-        id: body.items[0].id,
-        name: 'SASjs Mock context'
+    expect(body.items[1]).toMatchObject({
+      id: '26346334-d5c9-4bae-a3f2-c2fc5266b956',
+      name: 'sasjs cli compute context'
+    })
+    expect(body.items[0].id).toBe(EMULATED_CONTEXT_ID)
+    for (const item of body.items) {
+      const detail = await dispatchViya(
+        target,
+        'GET',
+        `/compute/contexts/${item.id}`
+      )
+      expect(detail.status).toBe(200)
+      expect(detail.body).toMatchObject({
+        id: item.id,
+        name: item.name,
+        launchContext: { contextId: item.id },
+        links: [
+          expect.objectContaining({
+            href: `/compute/contexts/${item.id}`,
+            rel: 'self'
+          })
+        ]
       })
-    )
+    }
   })
 
   it.each([
@@ -268,7 +283,7 @@ describe('the compute context', () => {
       }
     )
     expect(emptyPage.body).toEqual(
-      expect.objectContaining({ start: 0, limit: 0, count: 1, items: [] })
+      expect.objectContaining({ start: 0, limit: 0, count: 2, items: [] })
     )
     const wrongCase = await dispatchViya(
       services(),
@@ -292,6 +307,63 @@ describe('the compute context', () => {
     expect(answer.body).toEqual(
       expect.objectContaining({ start: 1, limit: 1, count: 1, items: [] })
     )
+  })
+
+  it('paginates the two contexts before returning an empty page', async () => {
+    const target = services()
+    for (const [start, name] of [
+      ['0', 'SASjs Mock context'],
+      ['1', 'sasjs cli compute context']
+    ]) {
+      const answer = await dispatchViya(target, 'GET', '/compute/contexts', {
+        query: { start, limit: '1' }
+      })
+      expect(answer.status).toBe(200)
+      expect(answer.body).toMatchObject({
+        start: Number(start),
+        limit: 1,
+        count: 2,
+        items: [{ name }]
+      })
+    }
+    const pastEnd = await dispatchViya(target, 'GET', '/compute/contexts', {
+      query: { start: '2', limit: '1' }
+    })
+    expect(pastEnd.body).toMatchObject({
+      start: 2,
+      limit: 1,
+      count: 2,
+      items: []
+    })
+  })
+
+  it('returns 404 for unknown context detail and session creation', async () => {
+    const target = services()
+    const missing = await dispatchViya(
+      target,
+      'GET',
+      '/compute/contexts/no-such-context'
+    )
+    expect(missing.status).toBe(404)
+    expect(missing.body).toEqual({
+      version: 2,
+      httpStatusCode: 404,
+      errorCode: 404,
+      message:
+        'No compute context matches the id no-such-context. The emulated estate answers one context, and this is not its id.'
+    })
+    const session = await dispatchViya(
+      target,
+      'POST',
+      '/compute/contexts/no-such-context/sessions'
+    )
+    expect(session.status).toBe(404)
+    expect(session.body).toEqual({
+      version: 2,
+      httpStatusCode: 404,
+      errorCode: 404,
+      message: "Context with ID 'no-such-context' was not found."
+    })
   })
 })
 

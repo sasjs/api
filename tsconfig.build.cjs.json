@@ -1,8 +1,9 @@
 {
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
-    "module": "commonjs",
+    "module": "node16",
     "outDir": "build/cjs",
+    "rootDir": "src",
     "declaration": false,
     "types": []
   },

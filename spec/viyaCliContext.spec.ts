@@ -4,7 +4,11 @@ import { dispatchViya } from '../src/viya/dispatch.js'
 import { createDriveService } from '../src/drive/service.js'
 import { MemoryDriveStore } from '../src/drive/memory-store.js'
 
-it.each(['SASjs Mock context', 'sasjs cli compute context'])(
+it.each([
+  'SASjs Mock context',
+  'sasjs cli compute context',
+  'Compute Reusable'
+])(
   'creates a real adapter session for the named context %s over loopback HTTP',
   async (contextName) => {
     const SASjs = require('@sasjs/adapter/node').default

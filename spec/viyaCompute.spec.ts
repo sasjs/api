@@ -130,7 +130,9 @@ describe('the compute context', () => {
     `eq(name,"SASjs Mock context")`,
     "eq(name,'SASjs Mock context')",
     `eq(name,"sasjs cli compute context")`,
-    "eq(name,'sasjs cli compute context')"
+    "eq(name,'sasjs cli compute context')",
+    `eq(name,"Compute Reusable")`,
+    "eq(name,'Compute Reusable')"
   ])('returns the same context for a matching filter %s', async (filter) => {
     const target = services()
     const list = await dispatchViya(target, 'GET', '/compute/contexts', {
@@ -162,7 +164,7 @@ describe('the compute context', () => {
     expect(session.status).toBe(201)
   })
 
-  it('lists the original and CLI contexts with stable distinct identities and consistent details', async () => {
+  it('lists all three contexts with stable distinct identities and consistent details', async () => {
     const target = services()
     const answer = await dispatchViya(target, 'GET', '/compute/contexts', {
       query: { limit: '10000' }
@@ -173,8 +175,8 @@ describe('the compute context', () => {
     }
 
     expect(answer.status).toBe(200)
-    expect(body.count).toBe(2)
-    expect(body.items).toHaveLength(2)
+    expect(body.count).toBe(3)
+    expect(body.items).toHaveLength(3)
     expect(body.items[0]).toEqual(
       expect.objectContaining({
         id: '4d31eb83-6f67-4501-aa9f-5a7b797b2399',
@@ -185,6 +187,10 @@ describe('the compute context', () => {
     expect(body.items[1]).toMatchObject({
       id: '26346334-d5c9-4bae-a3f2-c2fc5266b956',
       name: 'sasjs cli compute context'
+    })
+    expect(body.items[2]).toMatchObject({
+      id: 'd46db4f1-7a28-4f13-ab4b-aa292e9e782b',
+      name: 'Compute Reusable'
     })
     expect(body.items[0].id).toBe(EMULATED_CONTEXT_ID)
     for (const item of body.items) {
@@ -283,7 +289,7 @@ describe('the compute context', () => {
       }
     )
     expect(emptyPage.body).toEqual(
-      expect.objectContaining({ start: 0, limit: 0, count: 2, items: [] })
+      expect.objectContaining({ start: 0, limit: 0, count: 3, items: [] })
     )
     const wrongCase = await dispatchViya(
       services(),
@@ -309,11 +315,12 @@ describe('the compute context', () => {
     )
   })
 
-  it('paginates the two contexts before returning an empty page', async () => {
+  it('paginates the three contexts before returning an empty page', async () => {
     const target = services()
     for (const [start, name] of [
       ['0', 'SASjs Mock context'],
-      ['1', 'sasjs cli compute context']
+      ['1', 'sasjs cli compute context'],
+      ['2', 'Compute Reusable']
     ]) {
       const answer = await dispatchViya(target, 'GET', '/compute/contexts', {
         query: { start, limit: '1' }
@@ -322,17 +329,17 @@ describe('the compute context', () => {
       expect(answer.body).toMatchObject({
         start: Number(start),
         limit: 1,
-        count: 2,
+        count: 3,
         items: [{ name }]
       })
     }
     const pastEnd = await dispatchViya(target, 'GET', '/compute/contexts', {
-      query: { start: '2', limit: '1' }
+      query: { start: '3', limit: '1' }
     })
     expect(pastEnd.body).toMatchObject({
-      start: 2,
+      start: 3,
       limit: 1,
-      count: 2,
+      count: 3,
       items: []
     })
   })

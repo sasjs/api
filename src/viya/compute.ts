@@ -7,7 +7,7 @@
  * because there is no SAS engine to reach for in a browser and no reason to reach
  * for one here.
  *
- * The emulated estate has two contexts. List, detail and session creation
+ * The emulated estate has three contexts. List, detail and session creation
  * share their fixed identities; a filter cannot rename them.
  */
 import type { ApiResponse, Services } from '../host/dispatch.js'
@@ -24,11 +24,24 @@ export const DEFAULT_CONTEXT_NAME = 'SASjs Mock context'
 /** The fixed id of the original emulated context. */
 export const EMULATED_CONTEXT_ID = idFor('emulated-context', 'context')
 
+/** The Viya "Compute Reusable" name, so one config works on a real estate and here. */
+export const COMPUTE_REUSABLE_CONTEXT_NAME = 'Compute Reusable'
+
+/** The fixed id of the Compute Reusable context. */
+export const COMPUTE_REUSABLE_CONTEXT_ID = idFor(
+  'emulated-compute-reusable',
+  'context'
+)
+
 const contexts = [
   { name: DEFAULT_CONTEXT_NAME, id: EMULATED_CONTEXT_ID },
   {
     name: 'sasjs cli compute context',
     id: idFor('emulated-cli-context', 'context')
+  },
+  {
+    name: COMPUTE_REUSABLE_CONTEXT_NAME,
+    id: COMPUTE_REUSABLE_CONTEXT_ID
   }
 ]
 

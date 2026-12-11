@@ -55,11 +55,18 @@ test('the adapter selects the explicitly configured mock context from an unfilte
   const defaultSession =
     await withoutOverride.sasViyaApiClient.sessionManager.createAndWaitForSession()
   assert.equal(defaultSession.state, 'idle')
-  const listed = await api.dispatchViya(services, 'GET', '/compute/contexts?limit=10000')
+  const listed = await api.dispatchViya(
+    services,
+    'GET',
+    '/compute/contexts?limit=10000'
+  )
   const defaultContext = listed.body.items.find(
     (context) => context.name === 'SAS Job Execution compute context'
   )
-  assert.ok(defaultContext, 'the estate seeds the context a client asks for by default')
+  assert.ok(
+    defaultContext,
+    'the estate seeds the context a client asks for by default'
+  )
   assert.deepEqual(requests.slice(2, 4), [
     'GET /compute/contexts?limit=10000',
     `POST /compute/contexts/${defaultContext.id}/sessions`

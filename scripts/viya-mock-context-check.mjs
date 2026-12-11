@@ -47,12 +47,29 @@ test('the adapter selects the explicitly configured mock context from an unfilte
     `POST /compute/contexts/${contexts.body.items[0].id}/sessions`
   ])
 
+  // A client that names no context still asks for one: Viya's own default, which
+  // an estate must answer or leave that client waiting for a context that never
+  // arrives.
   const withoutOverride = new SASjs({ serverUrl, serverType: 'SASVIYA' })
-  await assert.rejects(
-    withoutOverride.sasViyaApiClient.sessionManager.createAndWaitForSession(),
-    /The context 'SAS Job Execution compute context' was not found/
+  const defaultSession =
+    await withoutOverride.sasViyaApiClient.sessionManager.createAndWaitForSession()
+  assert.equal(defaultSession.state, 'idle')
+  const listed = await api.dispatchViya(
+    services,
+    'GET',
+    '/compute/contexts?limit=10000'
   )
-  assert.deepEqual(requests.slice(2), ['GET /compute/contexts?limit=10000'])
+  const defaultContext = listed.body.items.find(
+    (context) => context.name === 'SAS Job Execution compute context'
+  )
+  assert.ok(
+    defaultContext,
+    'the estate seeds the context a client asks for by default'
+  )
+  assert.deepEqual(requests.slice(2, 4), [
+    'GET /compute/contexts?limit=10000',
+    `POST /compute/contexts/${defaultContext.id}/sessions`
+  ])
   const wrongContext = new SASjs({
     serverUrl,
     serverType: 'SASVIYA',
@@ -62,7 +79,7 @@ test('the adapter selects the explicitly configured mock context from an unfilte
     wrongContext.sasViyaApiClient.sessionManager.createAndWaitForSession(),
     /The context 'Other context' was not found/
   )
-  assert.equal(requests[3], 'GET /compute/contexts?limit=10000')
+  assert.equal(requests[4], 'GET /compute/contexts?limit=10000')
 
   const found = await configured.getComputeContextByName('SASjs Mock context')
   assert.equal(found.id, contexts.body.items[0].id)
@@ -75,7 +92,7 @@ test('the adapter selects the explicitly configured mock context from an unfilte
     /The context 'Other context' was not found/
   )
   assert.deepEqual(
-    requests.slice(4).map((r) => decodeURIComponent(r)),
+    requests.slice(5).map((r) => decodeURIComponent(r)),
     [
       'GET /compute/contexts?filter=eq(name, "SASjs Mock context")',
       `GET /compute/contexts/${found.id}`,

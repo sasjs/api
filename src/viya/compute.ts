@@ -264,6 +264,22 @@ const sessionOf = (services: Services, id: string, subject?: Subject) => {
   return session
 }
 
+/** Viya's own ceiling on `wait`, in seconds. */
+const STATE_WAIT_CAP_SECONDS = 300
+
+/** How often a held state request re-reads the job. */
+const STATE_WAIT_POLL_MS = 25
+
+// `setTimeout` is a runtime global here, not a typed one: this package builds
+// for a browser and for node, and neither lib is in scope for the build, so it
+// is reached through a named shape on `globalThis` rather than declared.
+type TimerHost = { setTimeout: (cb: () => void, ms: number) => unknown }
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) =>
+    (globalThis as unknown as TimerHost).setTimeout(resolve, ms)
+  )
+
 const jobOf = (
   services: Services,
   sessionId: string,
@@ -613,11 +629,31 @@ export const COMPUTE_HANDLERS: Record<
     request
   }) => {
     const [sessionId, jobId] = segmentsOf(params)
+    const stateOf = () =>
+      jobOf(services, sessionId, jobId, request.subject).state
 
-    return {
-      status: 200,
-      body: jobOf(services, sessionId, jobId, request.subject).state
+    // `?_action=wait&wait=<seconds>` is the client's long poll: it asks the
+    // estate to hold the answer until the job leaves `running`, or the wait runs
+    // out. Answering at once returns 200 "running", so a caller that trusts the
+    // contract reads a state that never changes - measured against the CLI's
+    // `run` suite, whose compute path waits on this route.
+    let state = stateOf()
+    const wait = Number(request.query?.wait)
+    const asked =
+      String(request.query?._action ?? '').toLowerCase() === 'wait' &&
+      Number.isFinite(wait) &&
+      wait > 0
+
+    if (!asked || state !== 'running') return { status: 200, body: state }
+
+    const deadline = Date.now() + Math.min(wait, STATE_WAIT_CAP_SECONDS) * 1000
+
+    while (state === 'running' && Date.now() < deadline) {
+      await sleep(STATE_WAIT_POLL_MS)
+      state = stateOf()
     }
+
+    return { status: 200, body: state }
   },
 
   // The collection is a separate CLI call from the adapter's /log/content.

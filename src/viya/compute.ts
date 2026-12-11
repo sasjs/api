@@ -7,7 +7,7 @@
  * because there is no SAS engine to reach for in a browser and no reason to reach
  * for one here.
  *
- * The emulated estate has three contexts. List, detail and session creation
+ * The emulated estate has four contexts. List, detail and session creation
  * share their fixed identities; a filter cannot rename them.
  */
 import type { ApiResponse, Services } from '../host/dispatch.js'
@@ -27,6 +27,29 @@ export const EMULATED_CONTEXT_ID = idFor('emulated-context', 'context')
 /** The Viya "Compute Reusable" name, so one config works on a real estate and here. */
 export const COMPUTE_REUSABLE_CONTEXT_NAME = 'Compute Reusable'
 
+/**
+ * Viya's own default compute context.
+ *
+ * A client whose config names no `contextName` asks for this one, because it is
+ * what a real estate hands back: `@sasjs/adapter`'s session manager lists the
+ * contexts and selects by name. An estate that lacks it answers the first call
+ * such a client makes with "not found", and the client does not report that
+ * cleanly - it leaves its context flag set and polls for a context that never
+ * arrives, with no request outstanding, so the run hangs rather than failing.
+ * Measured from the CLI's `run` suite, which hung for two minutes and then timed
+ * out on exactly this.
+ *
+ * Seeded for the same reason as Compute Reusable: one config works on a real
+ * estate and here.
+ */
+export const JOB_EXECUTION_CONTEXT_NAME = 'SAS Job Execution compute context'
+
+/** The fixed id of the default job execution context. */
+export const JOB_EXECUTION_CONTEXT_ID = idFor(
+  'emulated-job-execution-context',
+  'context'
+)
+
 /** The fixed id of the Compute Reusable context. */
 export const COMPUTE_REUSABLE_CONTEXT_ID = idFor(
   'emulated-compute-reusable',
@@ -42,6 +65,10 @@ const contexts = [
   {
     name: COMPUTE_REUSABLE_CONTEXT_NAME,
     id: COMPUTE_REUSABLE_CONTEXT_ID
+  },
+  {
+    name: JOB_EXECUTION_CONTEXT_NAME,
+    id: JOB_EXECUTION_CONTEXT_ID
   }
 ]
 

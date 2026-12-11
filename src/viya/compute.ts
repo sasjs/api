@@ -35,9 +35,7 @@ export const COMPUTE_REUSABLE_CONTEXT_NAME = 'Compute Reusable'
  * contexts and selects by name. An estate that lacks it answers the first call
  * such a client makes with "not found", and the client does not report that
  * cleanly - it leaves its context flag set and polls for a context that never
- * arrives, with no request outstanding, so the run hangs rather than failing.
- * Measured from the CLI's `run` suite, which hung for two minutes and then timed
- * out on exactly this.
+ * arrives, with no request outstanding, so the caller hangs rather than failing.
  *
  * Seeded for the same reason as Compute Reusable: one config works on a real
  * estate and here.

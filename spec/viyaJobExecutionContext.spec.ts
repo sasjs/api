@@ -1,13 +1,10 @@
 /**
- * The default compute context a client asks for when its config names none.
+ * The estate answers the context a client asks for by default.
  *
- * On a real estate this is Viya's own `SAS Job Execution compute context`, and
- * `@sasjs/adapter` reaches for it first: its session manager lists the contexts
- * and selects by name. An estate without it answers the client's very first call
- * with "not found", and the client does not report that cleanly - it leaves its
- * context flag set and polls for a context that never arrives, with no request
- * outstanding, so the run hangs. Measured from the CLI's `run` suite, which hung
- * on exactly this for two minutes and then timed out.
+ * A client that names no `contextName` asks for Viya's own default, so an estate
+ * without it answers that client's first call "not found". Why that matters is
+ * recorded once, on `JOB_EXECUTION_CONTEXT_NAME` in src/viya/compute.ts; this
+ * spec pins the behaviour that comment describes.
  */
 import { dispatchViya } from '../src/viya/dispatch.js'
 import { createDriveService } from '../src/drive/service.js'

@@ -47,10 +47,9 @@ test('the adapter selects the explicitly configured mock context from an unfilte
     `POST /compute/contexts/${contexts.body.items[0].id}/sessions`
   ])
 
-  // A client that names no context still asks for one: Viya's own default. The
-  // estate answers it, because an estate without it leaves such a client waiting
-  // for a context that never arrives - no request outstanding, no error, no end
-  // (measured from the CLI's run suite, whose streaming case timed out on it).
+  // A client that names no context still asks for one: Viya's own default, which
+  // an estate must answer or leave that client waiting for a context that never
+  // arrives.
   const withoutOverride = new SASjs({ serverUrl, serverType: 'SASVIYA' })
   const defaultSession =
     await withoutOverride.sasViyaApiClient.sessionManager.createAndWaitForSession()

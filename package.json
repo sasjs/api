@@ -59,7 +59,7 @@
   },
   "devDependencies": {
     "@sasjs/adapter": "6.2.0",
-    "@sasjs/release": "0.19.1",
+    "@sasjs/release": "0.20.0",
     "@types/jest": "30.0.0",
     "@types/node": "26.6.11",
     "deepmerge": "file:./vendor/deepmerge",
